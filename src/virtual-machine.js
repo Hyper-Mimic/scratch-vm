@@ -79,6 +79,14 @@ class VirtualMachine extends EventEmitter {
         this.editingTarget = null;
 
         /**
+         * Whether loadProject uses the fast project validator instead of
+         * scratch-parser. Controlled by the HyperMimic "Optimize project
+         * loading" setting; see setFastProjectLoading().
+         * @type {boolean}
+         */
+        this.fastProjectLoading = true;
+
+        /**
          * The currently dragging target, for redirecting IO data.
          * @type {Target}
          */
@@ -311,6 +319,20 @@ class VirtualMachine extends EventEmitter {
         this.runtime.setCompatibilityMode(!!compatibilityModeOn);
     }
 
+    /**
+     * Set whether project loading uses the optimized validator.
+     *
+     * The optimized path (src/serialization/validate-project.js) inflates and
+     * parses project.json natively and validates it with schemas compiled once.
+     * Turning it off restores scratch-parser's original pipeline exactly, which
+     * is useful when a project relies on its more forgiving parsing.
+     * The setting applies to the next loadProject() call.
+     * @param {boolean} enabled Whether the optimized validator should be used.
+     */
+    setFastProjectLoading (enabled) {
+        this.fastProjectLoading = !!enabled;
+    }
+
     setFramerate (framerate) {
         this.runtime.setFramerate(framerate);
     }
@@ -468,7 +490,9 @@ class VirtualMachine extends EventEmitter {
         }
 
         const validationPromise = new Promise((resolve, reject) => {
-            const validate = require('scratch-parser');
+            const validate = this.fastProjectLoading ?
+                require('./serialization/validate-project') :
+                require('scratch-parser');
             // The second argument of false below indicates to the validator that the
             // input should be parsed/validated as an entire project (and not a single sprite)
             validate(input, false, (error, res) => {
